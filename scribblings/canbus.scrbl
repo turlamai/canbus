@@ -143,8 +143,11 @@ listed here.
 @section[#:tag "transport"]{Transport}
 
 @defproc[(canbus-available?) boolean?]{
-Whether the transport can run on this system (Linux with the needed
-libc symbols).
+Whether the transport can run here, checked for real: the system must
+be Linux with the needed libc symbols, and one throwaway
+@tt{socket(AF_CAN, SOCK_RAW, CAN_RAW)} must succeed (some hosted
+virtualization kernels refuse AF_CAN even with the kernel modules
+loaded). The result is cached after the first call.
 }
 
 @defproc[(open-can [interface-name string?]
