@@ -71,7 +71,8 @@
                  (make-can-frame #x123 #"ping??"))
 
 (roundtrip-check "extended identifier frame round-trips on vcan0"
-                 (make-can-frame #x1F00315 #"extendo!" #:extended? #t)  ; 8-byte classic payload)
+                 ; an 8-byte payload keeps this on the classic wire layout
+                 (make-can-frame #x1F00315 #"extendo!" #:extended? #t))
 
 (roundtrip-check "remote request frame round-trips on vcan0"
                  (make-can-frame #x100 #"" #:remote? #t))
