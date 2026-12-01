@@ -24,6 +24,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo modprobe vcan
+          # vcan pulls in the CAN core but not the raw-protocol handler;
+          # without can_raw, socket(AF_CAN, SOCK_RAW, CAN_RAW) answers
+          # EPROTONOSUPPORT
+          sudo modprobe can_raw
           sudo ip link add dev vcan0 type vcan
           sudo ip link set up vcan0
           ip -d link show vcan0
