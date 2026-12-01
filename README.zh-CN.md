@@ -1,22 +1,49 @@
-# socketcan
+# canbus(Racket 的 SocketCAN)
 
 [English](README.md) · **中文**
 
-计划中的 Linux SocketCAN Racket 库，为应用提供小型帧传输层，覆盖经典 CAN
-和 CAN FD。此仓库先记录范围，可运行的包待开发。
+Linux [SocketCAN] 的 Racket 库:一个绑定到显式指定接口的原始 CAN
+socket,经典 CAN 与 CAN FD 帧按内核自身的线上格式收发,有界接收,
+干净关闭。Racket 包目录上的包名是 **`canbus`**(`socketcan` 这个名字
+2015 年已被一个废弃多年的第三方包注册,其构建常年失败)。
+
+```racket
+(require canbus)
+
+(define tx (open-can "vcan0" #:fd? #t))
+(can-send! tx (make-can-frame #x123 #"ping??"))
+(can-send! tx (make-can-frame #x1F00315 (make-bytes 64 #xCD)
+                             #:extended? #t #:brs? #t))
+(can-recv! tx #:timeout-ms 500)   ; 有界:静默总线上返回 #f
+(close-can! tx)                   ; 幂等,停掉读取线程
+```
+
+## 安装
+
+```bash
+raco pkg install canbus
+```
 
 ## 范围
 
-首版覆盖显式选择接口、帧收发、接收超时和资源释放。首批接入目标是 [S2S] 和
-[Flashpilot]。S2S 的 CAN 桥接已留出传输接口，Flashpilot 已有 Linux
-SocketCAN 适配。
+帧边界即契约:显式接口选择、经典 CAN 与 CAN FD 的帧收发
+(EFF/RTR/ERR 标志、BRS/ESI)、按容量有界的接收队列(溢出丢弃最旧
+帧——CAN 是最新者胜)加按调用超时、幂等的干净关闭。帧编解码是纯
+Racket,随处可测;传输层仅限 Linux,含虚拟 `vcan` 接口。
 
-DBC 解码、ISO-TP、诊断操作、车辆业务流程和厂商驱动继续由各自项目负责。
-首版平台为 Linux，虚拟 CAN 测试与实物适配器验证分别记录。
+内核接口配置、DBC 解码、ISO-TP、诊断操作、整车流程和厂商驱动属于
+各自现有项目。第一批消费者是 [S2S](其 CAN 绑定暴露传输钩子)和
+[Flashpilot](其诊断栈工作在帧层之上)。
 
-## 许可证
+验证计划区分自动化虚拟 CAN 测试(CI 在 Linux 上创建 `vcan0`;
+macOS 与 Windows 跑编解码套件)与物理适配器验证,后者在
+[实现 issue] 中单独跟踪。
+
+## 许可
 
 [MIT](LICENSE)
 
+[SocketCAN]: https://docs.kernel.org/networking/can.html
 [S2S]: https://github.com/turlamai/s2s/blob/main/binding/can.rkt
 [Flashpilot]: https://github.com/turlamai/flashpilot/blob/main/racket/flashpilot/diagnostics/transport/socketcan.rkt
+[实现 issue]: https://github.com/turlamai/socketcan/issues/1
