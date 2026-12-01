@@ -1,0 +1,37 @@
+name: Debug CAN availability
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Probe AF_CAN
+        run: |
+          uname -a
+          sudo modprobe vcan
+          sudo modprobe can_raw || echo "can_raw modprobe failed"
+          sudo ip link add dev vcan0 type vcan
+          sudo ip link set up vcan0
+          lsmod | grep -i can || echo "no can modules in lsmod"
+          python3 -c 'import socket
+try:
+    s = socket.socket(29, 3, 0)
+    print("PYTHON AF_CAN socket OK:", s)
+except OSError as e:
+    print("PYTHON AF_CAN socket FAILED:", e)'
+      - uses: actions/checkout@v4
+      - uses: Bogdanp/setup-racket@v1.11
+        with:
+          architecture: x64
+          distribution: full
+          variant: CS
+          version: "stable"
+      - name: Probe via Racket FFI
+        run: |
+          racket -e '(require ffi/unsafe)
+(define lib (ffi-lib "libc.so.6"))
+(define sock (get-ffi-obj "socket" lib (_fun #:save-errno (quote posix) _int _int _int -> _int)))
+(define fd (sock 29 3 0))
+(displayln (list "racket fd:" fd "errno:" (saved-errno)))'
