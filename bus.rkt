@@ -84,8 +84,27 @@
    mutex)
   #:transparent)
 
+;; Real availability check, cached: opening the transport requires more
+;; than Linux and a loadable libc --- the kernel must accept
+;; AF_CAN raw sockets. Some hosted-runner kernels (observed: Microsoft's
+;; 7.0.0-1020-azure) return EPROTONOSUPPORT for socket(AF_CAN, SOCK_RAW,
+;; CAN_RAW) even with can/can_raw/vcan loaded and a vcan interface up,
+;; so the only honest test is to try one socket and close it.
+(define canbus-available-box (box #f))
+
+(define (af-can-usable?)
+  (define ffi (socketcan-procs))
+  (and ffi
+       (with-handlers ([exn:fail? (lambda (_) #f)])
+         (define fd ((socketcan-ffi-socket ffi) pf-can sock-raw can-raw))
+         (cond [(>= fd 0) ((socketcan-ffi-close ffi) fd) #t]
+               [else #f]))))
+
 (define (canbus-available?)
-  (socketcan-available?))
+  (or (unbox canbus-available-box)
+      (let ([ok (and (socketcan-available?) (af-can-usable?))])
+        (set-box! canbus-available-box ok)
+        ok)))
 
 (define (can-bus-open? bus)
   (and (unbox (can-bus-fd-box bus)) #t))

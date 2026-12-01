@@ -12,8 +12,11 @@
 (require rackunit
          "../main.rkt")
 
-(define linux? (canbus-available?))
-(define vcan-up? (and linux? (member "vcan0" (can-interfaces) equal?)))
+;; canbus-available? probes the real thing (a throwaway AF_CAN socket),
+;; so hosted-runner kernels that cannot do AF_CAN at all gate the whole
+;; transport suite off here.
+(define usable? (canbus-available?))
+(define vcan-up? (and usable? (member "vcan0" (can-interfaces) equal?)))
 
 ;; rackunit has no built-in gating form; a gated test simply does not
 ;; run (and does not fail) when its condition is false.
@@ -24,16 +27,17 @@
 ;; Platform refusal (runs everywhere the transport is unavailable)
 ;; ---------------------------------------------------------------------------
 
-(test-case "off Linux the transport refuses to open"
-  (test-when (not linux?)
-    (check-exn #rx"only available on Linux"
+(test-case "without a usable AF_CAN, opening refuses clearly"
+  ;; off Linux the libc guard fires; hosted-runner kernels that cannot
+  ;; do AF_CAN raw sockets report it at socket()
+  (test-when (not usable?)
+    (check-exn #rx"only available on Linux|socket[(][)] failed"
                (lambda () (open-can "vcan0")))))
 
 (test-case "on Linux without a CAN interface, opening fails clearly"
-  ;; short name so the length check does not fire first; kernels
-  ;; without AF_CAN report socket() instead of the interface lookup
-  (test-when (and linux? (not vcan-up?))
-    (check-exn #rx"not found|socket[(][)] failed"
+  ;; short name so the length check does not fire first
+  (test-when (and usable? (not vcan-up?))
+    (check-exn #rx"not found"
                (lambda () (open-can "nosuchcan0")))))
 
 ;; ---------------------------------------------------------------------------
