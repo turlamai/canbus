@@ -57,7 +57,8 @@
 
 (define pf-can 29)              ; AF_CAN
 (define sock-raw 3)             ; SOCK_RAW
-(define can-raw 0)              ; CAN_RAW protocol
+;; CAN_RAW protocol number: kernel-version dependent (0 before Linux
+;; 7.0, 1 from 7.0 on) --- resolved at runtime, see can-raw-proto!.
 (define siocgifindex #x8933)    ; ioctl: interface index by name
 (define sol-can-raw 101)        ; SOL_CAN_RAW
 (define can-raw-fd-frames 5)    ; CAN_RAW_FD_FRAMES socket option
@@ -85,26 +86,38 @@
   #:transparent)
 
 ;; Real availability check, cached: opening the transport requires more
-;; than Linux and a loadable libc --- the kernel must accept
-;; AF_CAN raw sockets. Some hosted-runner kernels (observed: Microsoft's
-;; 7.0.0-1020-azure) return EPROTONOSUPPORT for socket(AF_CAN, SOCK_RAW,
-;; CAN_RAW) even with can/can_raw/vcan loaded and a vcan interface up,
-;; so the only honest test is to try one socket and close it.
-(define canbus-available-box (box #f))
+;; than Linux and a loadable libc --- the kernel must accept AF_CAN raw
+;; sockets, and the CAN_RAW protocol number is resolved for real, because
+;; Linux 7.0 changed it.
+;;
+;; CAN_RAW protocol number history: every kernel before 7.0 defines it
+;; as 0; the 7.0 uapi defines CAN_RAW as 1 (uapi/linux/can.h), so that
+;; the number no longer reads as "unspecified" to the network core ---
+;; and SOL_CAN_RAW keeps its historical value 101 either way. Sockets
+;; with the wrong number fail with EPROTONOSUPPORT even with every
+;; module loaded, so resolve by trying one socket per candidate, first
+;; 1 (Linux 7.0+) then 0 (everything older), and cache the answer.
+(define can-raw-proto-box (box #f))
 
-(define (af-can-usable?)
-  (define ffi (socketcan-procs))
-  (and ffi
-       (with-handlers ([exn:fail? (lambda (_) #f)])
-         (define fd ((socketcan-ffi-socket ffi) pf-can sock-raw can-raw))
-         (cond [(>= fd 0) ((socketcan-ffi-close ffi) fd) #t]
-               [else #f]))))
+(define (try-can-raw-proto! ffi n)
+  (define fd ((socketcan-ffi-socket ffi) pf-can sock-raw n))
+  (and (>= fd 0)
+       (begin ((socketcan-ffi-close ffi) fd) #t)))
+
+(define (can-raw-proto!)
+  (or (unbox can-raw-proto-box)
+      (let* ([ffi (socketcan-procs)]
+             [proto
+              (and ffi
+                   (with-handlers ([exn:fail? (lambda (_) #f)])
+                     (cond [(try-can-raw-proto! ffi 1) 1]
+                           [(try-can-raw-proto! ffi 0) 0]
+                           [else #f])))])
+        (when proto (set-box! can-raw-proto-box proto))
+        proto)))
 
 (define (canbus-available?)
-  (or (unbox canbus-available-box)
-      (let ([ok (and (socketcan-available?) (af-can-usable?))])
-        (set-box! canbus-available-box ok)
-        ok)))
+  (and (socketcan-available?) (can-raw-proto!) #t))
 
 (define (can-bus-open? bus)
   (and (unbox (can-bus-fd-box bus)) #t))
@@ -134,6 +147,11 @@
   (unless ffi
     (raise-canbus 'open-can
                   "SocketCAN is only available on Linux (interface '~a')"
+                  interface-name))
+  (define can-raw (can-raw-proto!))
+  (unless can-raw
+    (raise-canbus 'open-can
+                  "this kernel does not accept AF_CAN raw sockets (interface '~a')"
                   interface-name))
   (define name-bytes (string->bytes/utf-8 interface-name))
   (when (> (bytes-length name-bytes) 15)
