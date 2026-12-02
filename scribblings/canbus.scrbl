@@ -210,7 +210,7 @@ the observable cost of a slow consumer.
  @item{Catalog name: the package is @tt{canbus} because the name
    @tt{socketcan} was registered in 2015 by an abandoned third-party
    package whose builds have failed for years. This repository
-   (@tt{turlamai/socketcan}) is the only maintained implementation.}
+   (@tt{turlamai/canbus}) is the only maintained implementation.}
  @item{The reader thread polls the socket with @tt{MSG_DONTWAIT} and
    sleeps ~5ms when idle: blocking foreign calls would stall every
    Racket thread, so the transport never blocks inside @tt{recv()}.}
